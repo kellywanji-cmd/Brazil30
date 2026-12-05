@@ -1,9 +1,9 @@
 // Kelly's 30th: keeps the app and the sync code available offline.
-const CACHE = 'k30-v4';
+const CACHE = 'k30-v5';
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./'])).catch(() => {}));
+  e.waitUntil(caches.open(CACHE).then((c) => Promise.all(['./', './config.js'].map((u) => c.add(u).catch(() => {})))));
 });
 
 self.addEventListener('activate', (e) => {
@@ -20,14 +20,16 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
 
   // The app itself: try the network first so updates show up, fall back to the saved copy offline.
+  // no-cache asks GitHub whether the file changed, so a new upload shows on the next open.
   if (url.origin === self.location.origin) {
+    const fresh = new Request(req.url, { cache: 'no-cache', credentials: 'same-origin', redirect: req.mode === 'navigate' ? 'manual' : 'follow' });
     e.respondWith(
-      fetch(req)
+      fetch(fresh)
         .then((res) => {
           if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
           return res;
         })
-        .catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || caches.match('./')))
+        .catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || (req.mode === 'navigate' ? caches.match('./') : Response.error())))
     );
     return;
   }
